@@ -909,7 +909,12 @@ export class SoundEngine {
         this.autoDisconnectOnEnd(shimSrc, shimNodes);
         shimSrc.start(start + 0.015, randomRange(0, NOISE_DURATION_SEC - 0.65), 0.58);
         shimSrc.stop(start + 0.6);
-      } else if (burstType === 'claude_starburst') {
+      } else if (
+        burstType === 'claude_starburst' ||
+        burstType === 'digit_2' ||
+        burstType === 'digit_0' ||
+        burstType === 'digit_7'
+      ) {
         // Delicate warm major triad bloom echoing gently through the Manila sky
         const triad = [523.25, 659.25, 783.99];
         const bloomBus = ctx.createGain();

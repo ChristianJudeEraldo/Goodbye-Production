@@ -177,14 +177,14 @@ export function FakeProdDashboard({
 
   return (
     <main className="relative z-10 mx-auto flex h-dvh w-full max-w-5xl flex-col gap-2 overflow-hidden px-2.5 py-2.5 sm:gap-3 sm:px-5 sm:py-4">
-      {/* 1. Top Status Bar (pr-24 sm:pr-40 reserves room for fixed top-right controls) */}
+      {/* 1. Top Status Bar (h-[52px]/h-[56px] and pr-[108px]/pr-[216px] align with the max-w-5xl top-right controls in App.tsx) */}
       <header
         style={getBlockStyle(shatterVectors[0], detonated, 0)}
         className={[
           SURFACE,
           detonated ? '' : 'backdrop-blur-sm',
           isMoving ? 'will-change-transform' : '',
-          'flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-white/[0.08] px-3 py-2 pr-24 sm:flex-nowrap sm:px-4 sm:py-2.5 sm:pr-40',
+          'flex h-[52px] shrink-0 flex-nowrap items-center justify-between gap-x-2 border-white/[0.08] pl-3 pr-[108px] sm:h-[56px] sm:gap-x-3 sm:pl-4 sm:pr-[216px]',
         ].join(' ')}
       >
         <div className="flex min-w-0 items-center gap-2.5">
@@ -208,8 +208,8 @@ export function FakeProdDashboard({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <span className="hidden rounded-md border border-white/10 px-2 py-1 font-mono text-[10px] font-medium text-zinc-400 sm:inline sm:text-[11px]">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <span className="hidden rounded-md border border-white/10 px-2 py-1 font-mono text-[10px] font-medium text-zinc-400 md:inline sm:text-[11px]">
             Backups: <span className="text-zinc-100">None (YOLO)</span>
           </span>
           <span

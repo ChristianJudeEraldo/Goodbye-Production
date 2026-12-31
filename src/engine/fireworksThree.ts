@@ -8,7 +8,16 @@ import {
 } from 'postprocessing';
 import * as THREE from 'three';
 import { soundEngine } from './audio';
-import { ROCKET_HANG_MS, type BurstType, type RocketLaunchOptions } from './types';
+import {
+  buildDetonationBarrage,
+  getDigitGlyphPoints,
+  getYear2027Layout,
+  ROCKET_HANG_MS,
+  YEAR_2027_FINALE_DELAY_MS,
+  type BurstType,
+  type DigitBurstType,
+  type RocketLaunchOptions,
+} from './types';
 import { AlphaCompositeEffect, WaterReflectionEffect } from './waterReflectionEffect';
 
 const MAX_SMOKE = 26;
@@ -536,6 +545,7 @@ export class ThreeFireworksEngine {
   private smokePuffs: SmokePuff[] = [];
   private flashes: FlashItem[] = [];
   private pendingTimers = new Set<number>();
+  private barrageTimers = new Set<number>();
 
   private width = 1;
   private height = 1;
@@ -1648,6 +1658,59 @@ export class ThreeFireworksEngine {
       case 'palm_glitter':
         this.spawnPalmGlitter(wx, wy, scale);
         break;
+      case 'digit_2':
+      case 'digit_0':
+      case 'digit_7':
+        this.spawnDigitBurst(wx, wy, type);
+        break;
+    }
+  }
+
+  private spawnDigitBurst(wx: number, wy: number, digit: DigitBurstType): void {
+    const { halfW, halfH } = getYear2027Layout(this.width, this.height)[0];
+    const spacing = this.tier.name === 'low' ? 0.13 : 0.095;
+    const points = getDigitGlyphPoints(digit, spacing);
+    const d = 0.865;
+    const invReach = (1 - d) / d;
+    const palette: readonly RGB[] = [
+      [1.0, 0.92, 0.58],
+      [1.0, 0.80, 0.32],
+      [1.0, 0.56, 0.28],
+    ];
+    const size = clamp(halfH * 0.062, 3.2, 4.8);
+
+    this.spawnFlash(wx, wy, halfH * 3.1, palette[1], 0.34, 290, 0);
+    this.spawnFlash(wx, wy, halfH * 2.2, palette[0], 0.32, 380, 1);
+    this.spawnSmoke(wx, wy, 2, 26, palette[2], 0.12);
+
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      const vx = (pt.x * halfW + rand(-0.025, 0.025) * halfW) * invReach;
+      // Three.js world space is +Y UP while DigitPoint y=-1 is top and y=+1 is bottom
+      const vy = -(pt.y * halfH + rand(-0.025, 0.025) * halfH) * invReach;
+      const vz = rand(-0.08, 0.08);
+      const color = palette[i % palette.length];
+
+      this.spawnSpark(
+        wx,
+        wy,
+        0,
+        vx,
+        vy,
+        vz,
+        rand(2850, 3450),
+        size,
+        d,
+        0.008,
+        color,
+        KIND_CLAUDE,
+        0.30,
+        0.28,
+        130,
+        2.85,
+        1750,
+        0.034,
+      );
     }
   }
 
@@ -1975,6 +2038,9 @@ export class ThreeFireworksEngine {
     if (burstType === 'claude_starburst') tint = CLAUDE_STARBURST_GRADIENT[2];
     else if (burstType === 'palm_glitter') tint = PALM_COMET_COLORS[1];
     else if (burstType === 'chrysanthemum') tint = pick(CHRYSANTHEMUM_COLORS);
+    else if (burstType === 'digit_2' || burstType === 'digit_0' || burstType === 'digit_7') {
+      tint = [1.0, 0.88, 0.45];
+    }
 
     const startWX = this.screenToWorldX(startScreenX);
     const startWY = this.screenToWorldY(this.height + 10);
@@ -2054,6 +2120,13 @@ export class ThreeFireworksEngine {
     this.ensureLoop();
   }
 
+  public cancelBarrage(): void {
+    for (const timerId of this.barrageTimers) {
+      window.clearTimeout(timerId);
+    }
+    this.barrageTimers.clear();
+  }
+
   public triggerDetonation(originX: number, originY: number): void {
     if (this.destroyed || this.contextLost) return;
 
@@ -2105,44 +2178,44 @@ export class ThreeFireworksEngine {
     this.applyCameraImpulse(1.45);
     this.ensureLoop();
 
-    // Schedule 7 staggered barrage rockets guaranteeing 2 claude_starbursts
-    const barrageCount = 7;
-    const plan: BurstType[] = [
-      'claude_starburst',
-      'claude_starburst',
-      'chrysanthemum',
-      'willow_crackle',
-      'chrysanthemum',
-      'willow_crackle',
-      'palm_glitter',
-    ];
+    // Schedule 3-wave choreographed barrage (~11.6s of launches, ~14-15s total show)
+    this.cancelBarrage();
+    const barrage = buildDetonationBarrage();
+    for (const cue of barrage) {
+      const timerId = window.setTimeout(() => {
+        this.barrageTimers.delete(timerId);
+        if (this.destroyed || this.contextLost) return;
+        this.launchRocket(
+          this.width * cue.xNorm,
+          this.height * cue.yNorm,
+          cue.burstType,
+          cue.options,
+        );
+      }, Math.max(80, cue.delayMs));
 
-    for (let i = plan.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = plan[i];
-      plan[i] = plan[j];
-      plan[j] = tmp;
+      this.barrageTimers.add(timerId);
     }
 
-    const slots = [0.16, 0.29, 0.42, 0.54, 0.66, 0.77, 0.86];
-    for (let i = 0; i < barrageCount; i++) {
-      const delayMs = 200 + i * 310 + rand(-45, 55);
-      const slotX = slots[(i * 2) % slots.length];
-      const targetX = this.width * clamp(slotX + rand(-0.07, 0.07), 0.14, 0.86);
-      const targetY = this.height * rand(0.16, 0.42);
-      const burstType = plan[i];
-
+    // Schedule the 4 "2027" pyrotechnic numeral finale shells
+    for (let idx = 0; idx < 4; idx++) {
       const timerId = window.setTimeout(() => {
-        this.pendingTimers.delete(timerId);
-        if (this.destroyed) return;
-        this.launchRocket(targetX, targetY, burstType);
-      }, Math.max(80, delayMs));
+        this.barrageTimers.delete(timerId);
+        if (this.destroyed || this.contextLost) return;
+        const slot = getYear2027Layout(this.width, this.height)[idx];
+        this.launchRocket(slot.x, slot.y, slot.burstType, {
+          startX: slot.x,
+          durationMs: 520,
+          boomIntensity: idx === 1 || idx === 2 ? 1.15 : 0.95,
+          silentWhistle: idx !== 0,
+        });
+      }, YEAR_2027_FINALE_DELAY_MS + idx * 95);
 
-      this.pendingTimers.add(timerId);
+      this.barrageTimers.add(timerId);
     }
   }
 
   public clear(): void {
+    this.cancelBarrage();
     for (const timerId of this.pendingTimers) {
       window.clearTimeout(timerId);
     }

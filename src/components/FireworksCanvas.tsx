@@ -16,6 +16,7 @@ interface AnyFireworksEngine {
   ): void;
   emitFuseSparks(x: number, y: number, intensity?: number): void;
   triggerDetonation(originX: number, originY: number): void;
+  cancelBarrage(): void;
   clear(): void;
   destroy(): void;
   setWaterReflection?: (enabled: boolean) => void;
@@ -139,6 +140,10 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           } else {
             queueRef.current.push({ kind: 'triggerDetonation', originX, originY });
           }
+        },
+        cancelBarrage: () => {
+          queueRef.current = queueRef.current.filter((call) => call.kind !== 'triggerDetonation');
+          engineRef.current?.cancelBarrage();
         },
         clear: () => {
           queueRef.current = [];

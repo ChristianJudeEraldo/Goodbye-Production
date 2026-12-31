@@ -1,5 +1,11 @@
 import { soundEngine } from './audio';
-import { ROCKET_HANG_MS, type BurstType, type PyromusicalState, type RocketLaunchOptions } from './types';
+import {
+  getYear2027Layout,
+  ROCKET_HANG_MS,
+  type BurstType,
+  type PyromusicalState,
+  type RocketLaunchOptions,
+} from './types';
 
 export interface PyromusicalLauncher {
   launchRocket: (
@@ -19,12 +25,13 @@ interface FireworkCue {
   type: BurstType;
   flightMs: number;
   boomIntensity: number;
+  year2027DigitIndex?: 0 | 1 | 2 | 3;
 }
 
 const BPM = 128;
 const BEAT_SEC = 60 / BPM; // 0.46875s per beat
 const TOTAL_BEATS = 64; // 16 bars, ~30s
-const TAIL_SEC = 2.8;
+const TAIL_SEC = 4.4;
 const SHOW_DURATION_SEC = TOTAL_BEATS * BEAT_SEC + TAIL_SEC;
 const SCHEDULER_INTERVAL_MS = 35;
 const LOOKAHEAD_SEC = 0.2;
@@ -207,6 +214,32 @@ function buildChoreography(): FireworkCue[] {
   add(60, 3, 0.74, 0.24, 'claude_starburst', 540, 1.05);
   add(60, 4, 0.86, 0.31, 'chrysanthemum', 520, 0.95);
 
+  // "2027" pyrotechnic numeral finale closing the show
+  const finaleDigits: ReadonlyArray<{
+    digitIndex: 0 | 1 | 2 | 3;
+    beat: number;
+    type: BurstType;
+    boom: number;
+  }> = [
+    { digitIndex: 0, beat: 63.2, type: 'digit_2', boom: 1.0 },
+    { digitIndex: 1, beat: 63.4, type: 'digit_0', boom: 1.15 },
+    { digitIndex: 2, beat: 63.6, type: 'digit_2', boom: 1.2 },
+    { digitIndex: 3, beat: 63.8, type: 'digit_7', boom: 1.05 },
+  ];
+  for (const d of finaleDigits) {
+    cues.push({
+      id: nextId++,
+      targetBeat: d.beat,
+      bargeIndex: 2,
+      targetXNorm: 0.5,
+      targetYNorm: 0.3,
+      type: d.type,
+      flightMs: 520,
+      boomIntensity: d.boom,
+      year2027DigitIndex: d.digitIndex,
+    });
+  }
+
   return cues;
 }
 
@@ -315,6 +348,16 @@ export class PyromusicalController {
 
           const w = window.innerWidth;
           const h = window.innerHeight;
+          if (cue.year2027DigitIndex !== undefined) {
+            const slot = getYear2027Layout(w, h)[cue.year2027DigitIndex];
+            launcher.launchRocket(slot.x, slot.y, slot.burstType, {
+              startX: slot.x,
+              durationMs: cue.flightMs,
+              boomIntensity: cue.boomIntensity,
+              silentWhistle: true,
+            });
+            return;
+          }
           launcher.launchRocket(cue.targetXNorm * w, cue.targetYNorm * h, cue.type, {
             startX: BARGE_X[cue.bargeIndex] * w,
             durationMs: cue.flightMs,

@@ -1,5 +1,14 @@
 import { soundEngine } from './audio';
-import { ROCKET_HANG_MS, type BurstType, type RocketLaunchOptions } from './types';
+import {
+  buildDetonationBarrage,
+  getDigitGlyphPoints,
+  getYear2027Layout,
+  ROCKET_HANG_MS,
+  YEAR_2027_FINALE_DELAY_MS,
+  type BurstType,
+  type DigitBurstType,
+  type RocketLaunchOptions,
+} from './types';
 
 const MAX_PARTICLES = 750;
 const MAX_ROCKETS = 30;
@@ -174,6 +183,7 @@ export class FireworksEngine {
   private skyFlashes: SkyFlash[] = [];
   private muzzleFlashes: MuzzleFlash[] = [];
   private pendingTimers = new Set<number>();
+  private barrageTimers = new Set<number>();
 
   private rafId: number | null = null;
   private lastTime = 0;
@@ -830,6 +840,60 @@ export class FireworksEngine {
       case 'palm_glitter':
         this.spawnPalmGlitter(x, y, scaleFactor);
         break;
+      case 'digit_2':
+      case 'digit_0':
+      case 'digit_7':
+        this.spawnDigitBurst(x, y, type);
+        break;
+    }
+  }
+
+  private spawnDigitBurst(x: number, y: number, digit: DigitBurstType): void {
+    const { halfW, halfH } = getYear2027Layout(this.width, this.height)[0];
+    const points = getDigitGlyphPoints(digit, 0.135);
+    const d = 0.865;
+    const invReach = (1 - d) / d;
+    const palette: readonly RGB[] = [
+      [254, 240, 138],
+      [251, 191, 36],
+      [255, 138, 101],
+    ];
+    const size = clamp(halfH * 0.048, 2.3, 3.6);
+
+    this.spawnSkyFlash(x, y, halfH * 2.9, palette[1], 0.28, 280);
+    this.spawnSmoke(x, y, 2, 22, 0.11);
+
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      const vx = (pt.x * halfW + rand(-0.025, 0.025) * halfW) * invReach;
+      // 2D Canvas screen space is +Y DOWN, matching DigitPoint directly
+      const vy = (pt.y * halfH + rand(-0.025, 0.025) * halfH) * invReach;
+      const color = palette[i % palette.length];
+
+      this.pushParticle({
+        x,
+        y,
+        vx,
+        vy,
+        trailX: [x],
+        trailY: [y],
+        maxTrail: 3,
+        ageMs: 0,
+        lifeMs: rand(2750, 3300),
+        size,
+        depthScale: 1.08,
+        drag: d,
+        gravity: 0.008,
+        color,
+        core: WHITE_HOT,
+        twinklePhase: rand(0, Math.PI * 2),
+        twinkleAmp: 0.28,
+        kind: 'claude',
+        hasCrackled: true,
+        holdMs: 1750,
+        targetGravity: 0.034,
+        whiteHotMs: 120,
+      });
     }
   }
 
@@ -1156,6 +1220,9 @@ export class FireworksEngine {
     if (burstType === 'claude_starburst') tint = [232, 146, 108];
     else if (burstType === 'palm_glitter') tint = PALM_COMET_COLORS[1];
     else if (burstType === 'chrysanthemum') tint = pick(CHRYSANTHEMUM_COLORS);
+    else if (burstType === 'digit_2' || burstType === 'digit_0' || burstType === 'digit_7') {
+      tint = [253, 224, 71];
+    }
 
     const pan = this.getPan(startX);
     this.spawnMuzzleFlash(startX);
@@ -1234,6 +1301,13 @@ export class FireworksEngine {
     this.ensureLoop();
   }
 
+  public cancelBarrage(): void {
+    for (const timerId of this.barrageTimers) {
+      window.clearTimeout(timerId);
+    }
+    this.barrageTimers.clear();
+  }
+
   public triggerDetonation(originX: number, originY: number): void {
     if (this.destroyed) return;
 
@@ -1291,43 +1365,43 @@ export class FireworksEngine {
     soundEngine.playBoom(1.35, pan);
     this.ensureLoop();
 
-    const barrageCount = 7;
-    const plan: BurstType[] = [
-      'claude_starburst',
-      'claude_starburst',
-      'chrysanthemum',
-      'willow_crackle',
-      'chrysanthemum',
-      'willow_crackle',
-      'palm_glitter',
-    ];
+    this.cancelBarrage();
+    const barrage = buildDetonationBarrage();
+    for (const cue of barrage) {
+      const timerId = window.setTimeout(() => {
+        this.barrageTimers.delete(timerId);
+        if (this.destroyed) return;
+        this.launchRocket(
+          this.width * cue.xNorm,
+          this.height * cue.yNorm,
+          cue.burstType,
+          cue.options,
+        );
+      }, Math.max(80, cue.delayMs));
 
-    for (let i = plan.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = plan[i];
-      plan[i] = plan[j];
-      plan[j] = tmp;
+      this.barrageTimers.add(timerId);
     }
 
-    const slots = [0.16, 0.29, 0.42, 0.54, 0.66, 0.77, 0.86];
-    for (let i = 0; i < barrageCount; i++) {
-      const delayMs = 200 + i * 310 + rand(-45, 55);
-      const slotX = slots[(i * 2) % slots.length];
-      const targetX = this.width * clamp(slotX + rand(-0.07, 0.07), 0.14, 0.86);
-      const targetY = this.height * rand(0.16, 0.42);
-      const burstType = plan[i];
-
+    // Schedule the 4 "2027" pyrotechnic numeral finale shells
+    for (let idx = 0; idx < 4; idx++) {
       const timerId = window.setTimeout(() => {
-        this.pendingTimers.delete(timerId);
+        this.barrageTimers.delete(timerId);
         if (this.destroyed) return;
-        this.launchRocket(targetX, targetY, burstType);
-      }, Math.max(80, delayMs));
+        const slot = getYear2027Layout(this.width, this.height)[idx];
+        this.launchRocket(slot.x, slot.y, slot.burstType, {
+          startX: slot.x,
+          durationMs: 520,
+          boomIntensity: idx === 1 || idx === 2 ? 1.15 : 0.95,
+          silentWhistle: idx !== 0,
+        });
+      }, YEAR_2027_FINALE_DELAY_MS + idx * 95);
 
-      this.pendingTimers.add(timerId);
+      this.barrageTimers.add(timerId);
     }
   }
 
   public clear(): void {
+    this.cancelBarrage();
     for (const timerId of this.pendingTimers) {
       window.clearTimeout(timerId);
     }

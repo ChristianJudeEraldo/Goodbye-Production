@@ -384,6 +384,7 @@ export function App() {
       viewModeRef.current = 'NIGHT_SKY';
     }
     soundEngine.stopCarAlarm();
+    canvasRef.current?.cancelBarrage();
     pyromusicalRef.current?.start();
   }, []);
 
@@ -482,18 +483,26 @@ export function App() {
       />
 
       {/* Top-right persistent controls (Night Sky / Dashboard toggle + Mute) */}
-      <div
-        data-interactive-ui="true"
-        className="fixed top-3 right-3 z-50 flex items-center gap-2"
-      >
-        {phase === 'IDLE' && viewMode === 'DASHBOARD' && (
-          <button
-            type="button"
-            onClick={handleEnterNightSky}
-            aria-label="Open Night Sky View"
-            title="Night Sky View"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/10 bg-neutral-900/85 text-zinc-200 shadow-lg backdrop-blur-md transition hover:border-white/25 hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:w-auto sm:px-3"
-          >
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-50 mx-auto flex w-full max-w-5xl justify-end px-2.5 pt-2.5 sm:px-5 sm:pt-4">
+        <div
+          data-interactive-ui="true"
+          className="pointer-events-auto flex h-[52px] items-center gap-2 pr-3 sm:h-[56px] sm:gap-2.5 sm:pr-4"
+        >
+          {phase === 'IDLE' && viewMode === 'DASHBOARD' && (
+            <span
+              className="hidden h-5 w-px bg-white/10 sm:mr-1 sm:block"
+              aria-hidden="true"
+            />
+          )}
+
+          {phase === 'IDLE' && viewMode === 'DASHBOARD' && (
+            <button
+              type="button"
+              onClick={handleEnterNightSky}
+              aria-label="Open Night Sky View"
+              title="Night Sky View"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/12 bg-neutral-950/75 text-zinc-200 shadow-lg backdrop-blur-md transition hover:border-white/25 hover:bg-neutral-900/90 hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:w-auto sm:px-4"
+            >
             <svg
               width="16"
               height="16"
@@ -521,7 +530,7 @@ export function App() {
             onClick={handleBackToDashboard}
             aria-label="Back to Prod Dashboard"
             title="Back to Dashboard"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/10 bg-neutral-900/85 text-zinc-200 shadow-lg backdrop-blur-md transition hover:border-white/25 hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:w-auto sm:px-3"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/12 bg-neutral-950/75 text-zinc-200 shadow-lg backdrop-blur-md transition hover:border-white/25 hover:bg-neutral-900/90 hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:w-auto sm:px-4"
           >
             <svg
               width="16"
@@ -551,7 +560,7 @@ export function App() {
           onClick={handleToggleMute}
           aria-label={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
           aria-pressed={isMuted}
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-neutral-900/85 text-zinc-200 shadow-lg backdrop-blur-md transition hover:border-white/25 hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-neutral-950/75 text-zinc-200 shadow-lg backdrop-blur-md transition hover:border-white/25 hover:bg-neutral-900/90 hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           {isMuted ? (
             <svg
@@ -587,6 +596,7 @@ export function App() {
             </svg>
           )}
         </button>
+        </div>
       </div>
 
       {/* Motion wrapper for tremor & detonation heavy shake */}
@@ -642,7 +652,7 @@ export function App() {
       {pyromusical.playing ? (
         <div
           aria-live="polite"
-          className="pointer-events-none fixed top-14 left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-1.5 rounded-xl border border-white/10 bg-neutral-950/85 px-3.5 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.65)] backdrop-blur-md sm:top-4 sm:px-4"
+          className="pointer-events-none fixed top-[70px] left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-1.5 rounded-xl border border-white/10 bg-neutral-950/85 px-3.5 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.65)] backdrop-blur-md md:top-5 sm:px-4"
         >
           <div className="flex items-center gap-2 whitespace-nowrap font-mono text-[10px] font-medium tracking-wide text-zinc-100 sm:text-xs">
             <span
@@ -667,7 +677,7 @@ export function App() {
         <div
           aria-hidden={!showTopSkyHint}
           className={[
-            'pointer-events-none fixed top-14 left-1/2 z-30 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border border-white/10 bg-neutral-900/75 px-3 py-1.5 font-mono text-[10px] tracking-wide text-zinc-300 shadow-lg backdrop-blur-md transition-all duration-700 whitespace-nowrap sm:top-4 sm:px-3.5 sm:text-xs',
+            'pointer-events-none fixed top-[70px] left-1/2 z-30 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border border-white/10 bg-neutral-900/75 px-3 py-1.5 font-mono text-[10px] tracking-wide text-zinc-300 shadow-lg backdrop-blur-md transition-all duration-700 whitespace-nowrap md:top-5 sm:px-3.5 sm:text-xs',
             showTopSkyHint
               ? 'translate-y-0 opacity-90'
               : '-translate-y-2 opacity-0',
