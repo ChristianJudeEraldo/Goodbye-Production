@@ -7,14 +7,14 @@ interface WindowWithWebkitAudio extends Window {
 }
 
 const MASTER_ACTIVE_GAIN = 0.85;
-const MUSIC_BUS_GAIN = 0.68;
-const MUSIC_WET_GAIN = 0.65;
+const MUSIC_BUS_GAIN = 0.50;
+const MUSIC_WET_GAIN = 0.45;
 const NOISE_DURATION_SEC = 2.0;
 const IS_LOW_END_CPU =
   typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 4) <= 4;
-const REVERB_DURATION_SEC = IS_LOW_END_CPU ? 1.6 : 2.4;
-const MAX_ACTIVE_CRACKLES = IS_LOW_END_CPU ? 14 : 24;
-const BOOM_WINDOW_SEC = 0.14;
+const REVERB_DURATION_SEC = IS_LOW_END_CPU ? 1.3 : 1.8;
+const MAX_ACTIVE_CRACKLES = IS_LOW_END_CPU ? 10 : 14;
+const BOOM_WINDOW_SEC = 0.18;
 const MORTAR_WINDOW_SEC = 0.08;
 
 function clamp(val: number, min: number, max: number): number {
@@ -32,17 +32,6 @@ function createSoftClipCurve(amount = 48, samples = 1024): Float32Array<ArrayBuf
   for (let i = 0; i < samples; i++) {
     const x = (i * 2) / (samples - 1) - 1;
     curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
-  }
-  return curve;
-}
-
-function createSafetyLimiterCurve(samples = 2048): Float32Array<ArrayBuffer> {
-  const buffer = new ArrayBuffer(samples * Float32Array.BYTES_PER_ELEMENT);
-  const curve = new Float32Array(buffer);
-  const norm = Math.tanh(1.2);
-  for (let i = 0; i < samples; i++) {
-    const x = (i * 2) / (samples - 1) - 1;
-    curve[i] = (Math.tanh(x * 1.2) / norm) * 0.96;
   }
   return curve;
 }
@@ -97,16 +86,16 @@ function buildOutdoorImpulse(ctx: AudioContext): AudioBuffer {
   const impulse = ctx.createBuffer(2, length, sr);
 
   const slapbacksL = [
-    { ms: 42, gain: 0.42 },
-    { ms: 102, gain: 0.3 },
-    { ms: 173, gain: 0.21 },
-    { ms: 258, gain: 0.14 },
+    { ms: 42, gain: 0.16 },
+    { ms: 102, gain: 0.11 },
+    { ms: 173, gain: 0.08 },
+    { ms: 258, gain: 0.05 },
   ];
   const slapbacksR = [
-    { ms: 46, gain: 0.4 },
-    { ms: 95, gain: 0.32 },
-    { ms: 181, gain: 0.2 },
-    { ms: 267, gain: 0.13 },
+    { ms: 46, gain: 0.15 },
+    { ms: 95, gain: 0.12 },
+    { ms: 181, gain: 0.07 },
+    { ms: 267, gain: 0.04 },
   ];
 
   for (let ch = 0; ch < 2; ch++) {
@@ -121,7 +110,7 @@ function buildOutdoorImpulse(ctx: AudioContext): AudioBuffer {
       // 1-pole low-pass darkening over time so tail sounds like distant sky rumble
       const alpha = 0.44 - 0.36 * t;
       lpState += alpha * (white - lpState);
-      data[i] = lpState * env * 0.62;
+      data[i] = lpState * env * 0.48;
     }
 
     // Crisp early concrete-wall reflections with tiny smear
@@ -158,9 +147,7 @@ export class SoundEngine {
 
   private noiseBuffer: AudioBuffer | null = null;
   private rumbleBuffer: AudioBuffer | null = null;
-  private clipCurve: Float32Array<ArrayBuffer> = createSoftClipCurve(48);
   private heavyClipCurve: Float32Array<ArrayBuffer> = createSoftClipCurve(72);
-  private safetyCurve: Float32Array<ArrayBuffer> = createSafetyLimiterCurve(2048);
   private muted = false;
 
   // Fuse sizzle state
@@ -188,43 +175,33 @@ export class SoundEngine {
       try {
         const ctx = new Ctor();
 
-        // Stage 1: Gentle glue bus compressor
-        const busCompressor = ctx.createDynamicsCompressor();
-        busCompressor.threshold.value = -14;
-        busCompressor.knee.value = 12;
-        busCompressor.ratio.value = 4;
-        busCompressor.attack.value = 0.008;
-        busCompressor.release.value = 0.18;
+        // Headroom-first pre-master gain feeding a single smooth limiter
+        const preMasterGain = ctx.createGain();
+        preMasterGain.gain.value = 0.76;
 
-        // Stage 2: Brickwall safety limiter + soft tanh clipper (never exceeds +/-0.96)
         const masterLimiter = ctx.createDynamicsCompressor();
-        masterLimiter.threshold.value = -2;
-        masterLimiter.knee.value = 2;
-        masterLimiter.ratio.value = 20;
-        masterLimiter.attack.value = 0.001;
-        masterLimiter.release.value = 0.07;
-
-        const safetyClipper = ctx.createWaveShaper();
-        safetyClipper.curve = this.safetyCurve;
-        safetyClipper.oversample = 'none';
+        masterLimiter.threshold.value = -6;
+        masterLimiter.knee.value = 12;
+        masterLimiter.ratio.value = 6;
+        masterLimiter.attack.value = 0.003;
+        masterLimiter.release.value = 0.16;
 
         const masterGain = ctx.createGain();
         masterGain.gain.value = this.muted ? 0 : MASTER_ACTIVE_GAIN;
 
-        busCompressor.connect(masterLimiter);
-        masterLimiter.connect(safetyClipper);
-        safetyClipper.connect(masterGain);
+        preMasterGain.connect(masterLimiter);
+        masterLimiter.connect(masterGain);
         masterGain.connect(ctx.destination);
 
         // Clean SFX bus with sub-rumble protection
         const sfxBus = ctx.createGain();
-        sfxBus.gain.value = 0.9;
+        sfxBus.gain.value = 0.62;
         const sfxHpf = ctx.createBiquadFilter();
         sfxHpf.type = 'highpass';
         sfxHpf.frequency.value = 32;
         sfxHpf.Q.value = 0.7;
         sfxBus.connect(sfxHpf);
-        sfxHpf.connect(busCompressor);
+        sfxHpf.connect(preMasterGain);
 
         // Clean Music bus with boom ducking + high-pass to leave sub room for booms
         const musicGain = ctx.createGain();
@@ -237,12 +214,12 @@ export class SoundEngine {
         musicHpf.Q.value = 0.7;
         musicGain.connect(musicDuckGain);
         musicDuckGain.connect(musicHpf);
-        musicHpf.connect(busCompressor);
+        musicHpf.connect(preMasterGain);
 
         // Procedural outdoor Manila street reverb send (band-limited to stop sub-bass swamp)
         try {
           const reverbSend = ctx.createGain();
-          reverbSend.gain.value = 0.34;
+          reverbSend.gain.value = 0.24;
 
           const musicWetGain = ctx.createGain();
           musicWetGain.gain.value = MUSIC_WET_GAIN;
@@ -258,13 +235,13 @@ export class SoundEngine {
 
           const reverbLowpass = ctx.createBiquadFilter();
           reverbLowpass.type = 'lowpass';
-          reverbLowpass.frequency.value = 2400;
+          reverbLowpass.frequency.value = 1850;
           reverbLowpass.Q.value = 0.7;
 
           reverbSend.connect(convolver);
           convolver.connect(reverbHighpass);
           reverbHighpass.connect(reverbLowpass);
-          reverbLowpass.connect(busCompressor);
+          reverbLowpass.connect(preMasterGain);
 
           this.reverbSend = reverbSend;
           this.musicWetGain = musicWetGain;
@@ -274,7 +251,7 @@ export class SoundEngine {
         }
 
         this.ctx = ctx;
-        this.compressor = busCompressor;
+        this.compressor = masterLimiter;
         this.dryBus = sfxBus;
         this.musicGain = musicGain;
         this.musicDuckGain = musicDuckGain;
@@ -756,49 +733,53 @@ export class SoundEngine {
     const salvoScale = 1 / Math.sqrt(1 + recentCount * 0.9);
     const effPower = power * salvoScale;
 
-    const isMega = power >= 1.2 && recentCount === 0;
-    const isDeep = isMega || burstType === 'willow_crackle';
+    const isGroundMega = !burstType && power >= 1.2 && recentCount === 0;
+    const isDeep = isGroundMega || burstType === 'willow_crackle';
     const whiteBuf = this.getNoiseBuffer(ctx);
     const rumbleBuf = this.getRumbleBuffer(ctx);
 
     try {
-      // Layer 1 (0–28ms): supersonic initial crack / snap (always played, scaled)
-      const crackDur = isMega ? 0.036 : 0.028;
-      const crackSrc = ctx.createBufferSource();
-      crackSrc.buffer = whiteBuf;
-
-      const crackBp = ctx.createBiquadFilter();
-      crackBp.type = 'bandpass';
-      crackBp.frequency.setValueAtTime(randomRange(1600, 3200), start);
-      crackBp.Q.setValueAtTime(1.1, start);
-
-      const crackShaper = ctx.createWaveShaper();
-      crackShaper.curve = isMega ? this.heavyClipCurve : this.clipCurve;
-      crackShaper.oversample = 'none';
-
-      const crackGain = ctx.createGain();
-      crackGain.gain.setValueAtTime(0.0001, start);
-      crackGain.gain.linearRampToValueAtTime(Math.min(0.72, 0.5 * effPower), start + 0.002);
-      crackGain.gain.exponentialRampToValueAtTime(0.0001, start + crackDur);
-
-      const crackNodes: AudioNode[] = [crackBp, crackShaper, crackGain];
-      crackSrc.connect(crackBp);
-      crackBp.connect(crackShaper);
-      crackShaper.connect(crackGain);
-      this.connectOutput(crackGain, pan, isMega ? 0.55 : 0.28, crackNodes);
-      this.autoDisconnectOnEnd(crackSrc, crackNodes);
-      crackSrc.start(start, randomRange(0, NOISE_DURATION_SEC - 0.1), crackDur + 0.01);
-      crackSrc.stop(start + crackDur + 0.015);
-
-      // Only the first 3 shells in a 140ms salvo emit full sub-bass + rolling rumble
+      // Only the first 3 shells in a salvo window emit full crack + sub-bass + rolling rumble
       if (recentCount < 3) {
         this.duckMusicForBoom(effPower, start);
+
+        // Layer 1 (0–28ms): supersonic initial crack / snap
+        const crackDur = isGroundMega ? 0.036 : 0.028;
+        const crackSrc = ctx.createBufferSource();
+        crackSrc.buffer = whiteBuf;
+
+        const crackBp = ctx.createBiquadFilter();
+        crackBp.type = 'bandpass';
+        crackBp.frequency.setValueAtTime(randomRange(1200, 2400), start);
+        crackBp.Q.setValueAtTime(1.4, start);
+
+        const crackGain = ctx.createGain();
+        crackGain.gain.setValueAtTime(0.0001, start);
+        crackGain.gain.linearRampToValueAtTime(Math.min(0.42, 0.28 * effPower), start + 0.002);
+        crackGain.gain.exponentialRampToValueAtTime(0.0001, start + crackDur);
+
+        const crackNodes: AudioNode[] = [crackBp, crackGain];
+        crackSrc.connect(crackBp);
+        if (isGroundMega) {
+          const crackShaper = ctx.createWaveShaper();
+          crackShaper.curve = this.heavyClipCurve;
+          crackShaper.oversample = '2x';
+          crackBp.connect(crackShaper);
+          crackShaper.connect(crackGain);
+          crackNodes.push(crackShaper);
+        } else {
+          crackBp.connect(crackGain);
+        }
+        this.connectOutput(crackGain, pan, isGroundMega ? 0.45 : 0.2, crackNodes);
+        this.autoDisconnectOnEnd(crackSrc, crackNodes);
+        crackSrc.start(start, randomRange(0, NOISE_DURATION_SEC - 0.1), crackDur + 0.01);
+        crackSrc.stop(start + crackDur + 0.015);
 
         // Layer 2 (0–420ms): chest-punch sub shockwave (pitch-jittered ±7% to prevent phasing)
         const pitchJitter = randomRange(0.93, 1.07);
         const subStartFreq = (isDeep ? 110 : 135) * pitchJitter;
         const subEndFreq = (isDeep ? 24 : 26) * pitchJitter;
-        const subDur = isMega ? 0.56 : 0.4;
+        const subDur = isGroundMega ? 0.56 : 0.4;
 
         const subOsc = ctx.createOscillator();
         subOsc.type = 'sine';
@@ -815,14 +796,14 @@ export class SoundEngine {
 
         const subGain = ctx.createGain();
         subGain.gain.setValueAtTime(0.0001, start);
-        subGain.gain.linearRampToValueAtTime(Math.min(0.74, 0.54 * effPower), start + 0.007);
+        subGain.gain.linearRampToValueAtTime(Math.min(0.54, 0.42 * effPower), start + 0.007);
         subGain.gain.exponentialRampToValueAtTime(0.0001, start + subDur);
 
         const subNodes: AudioNode[] = [harmOsc, harmGain, subGain];
         subOsc.connect(subGain);
         harmOsc.connect(harmGain);
         harmGain.connect(subGain);
-        this.connectOutput(subGain, pan * 0.4, isMega ? 0.32 : 0.16, subNodes);
+        this.connectOutput(subGain, pan * 0.4, isGroundMega ? 0.32 : 0.16, subNodes);
         this.autoDisconnectOnEnd(subOsc, subNodes);
 
         subOsc.start(start);
@@ -832,31 +813,35 @@ export class SoundEngine {
 
         // Layer 3 (25ms–1.5s): rolling thunder rumble into band-limited outdoor reverb
         const rumbleStart = start + 0.025;
-        const rumbleDur = isMega ? 1.5 : 0.98 + effPower * 0.22;
+        const rumbleDur = isGroundMega ? 1.5 : 0.98 + effPower * 0.22;
         const rumbleSrc = ctx.createBufferSource();
         rumbleSrc.buffer = rumbleBuf;
 
-        const rumbleShaper = ctx.createWaveShaper();
-        rumbleShaper.curve = isMega ? this.heavyClipCurve : this.clipCurve;
-        rumbleShaper.oversample = 'none';
-
         const rumbleLp = ctx.createBiquadFilter();
         rumbleLp.type = 'lowpass';
-        rumbleLp.frequency.setValueAtTime(isMega ? 740 : 580, rumbleStart);
+        rumbleLp.frequency.setValueAtTime(isGroundMega ? 680 : 460, rumbleStart);
         rumbleLp.frequency.exponentialRampToValueAtTime(85, rumbleStart + rumbleDur * 0.9);
         rumbleLp.Q.setValueAtTime(0.85, rumbleStart);
 
         const rumbleGain = ctx.createGain();
         rumbleGain.gain.setValueAtTime(0.0001, rumbleStart);
-        rumbleGain.gain.linearRampToValueAtTime(Math.min(0.62, 0.4 * effPower), rumbleStart + 0.02);
+        rumbleGain.gain.linearRampToValueAtTime(Math.min(0.44, 0.3 * effPower), rumbleStart + 0.02);
         rumbleGain.gain.exponentialRampToValueAtTime(0.0001, rumbleStart + rumbleDur);
 
-        const rumbleNodes: AudioNode[] = [rumbleShaper, rumbleLp, rumbleGain];
-        rumbleSrc.connect(rumbleShaper);
-        rumbleShaper.connect(rumbleLp);
+        const rumbleNodes: AudioNode[] = [rumbleLp, rumbleGain];
+        if (isGroundMega) {
+          const rumbleShaper = ctx.createWaveShaper();
+          rumbleShaper.curve = this.heavyClipCurve;
+          rumbleShaper.oversample = '2x';
+          rumbleSrc.connect(rumbleShaper);
+          rumbleShaper.connect(rumbleLp);
+          rumbleNodes.push(rumbleShaper);
+        } else {
+          rumbleSrc.connect(rumbleLp);
+        }
         rumbleLp.connect(rumbleGain);
 
-        const rumbleReverb = isMega ? 0.72 : Math.min(0.7, 0.5 * effPower);
+        const rumbleReverb = isGroundMega ? 0.58 : Math.min(0.42, 0.32 * effPower);
         this.connectOutput(rumbleGain, pan, rumbleReverb, rumbleNodes);
         this.autoDisconnectOnEnd(rumbleSrc, rumbleNodes);
 
@@ -939,8 +924,8 @@ export class SoundEngine {
         });
       }
 
-      // Ground mega-detonation debris rattle bursts (only for isolated mega blasts)
-      if (isMega && recentCount === 0) {
+      // Ground mega-detonation debris rattle bursts (only for isolated dashboard ground blast)
+      if (isGroundMega) {
         const debrisCount = 5;
         for (let i = 0; i < debrisCount; i++) {
           const dDelay = 0.09 + i * randomRange(0.055, 0.11);
@@ -984,7 +969,7 @@ export class SoundEngine {
     const available = Math.max(0, MAX_ACTIVE_CRACKLES - this.activeCrackleVoices);
     if (available <= 2) return;
 
-    const requested = clamp(Math.round(count), 1, MAX_ACTIVE_CRACKLES);
+    const requested = clamp(Math.round(count), 1, Math.min(MAX_ACTIVE_CRACKLES, 12));
     const total = Math.min(requested, available);
     const now = ctx.currentTime;
     const buffer = this.getNoiseBuffer(ctx);
@@ -1014,7 +999,7 @@ export class SoundEngine {
         bp.Q.setValueAtTime(randomRange(2.4, 4.6), startAt);
 
         const gain = ctx.createGain();
-        const peak = randomRange(0.1, 0.24);
+        const peak = randomRange(0.055, 0.125);
         gain.gain.setValueAtTime(0.0001, startAt);
         gain.gain.linearRampToValueAtTime(peak, startAt + 0.001);
         gain.gain.exponentialRampToValueAtTime(0.0001, startAt + dur);
@@ -1023,7 +1008,7 @@ export class SoundEngine {
         src.connect(bp);
         bp.connect(gain);
         const popPan = clamp(pan + randomRange(-0.45, 0.45), -0.95, 0.95);
-        this.connectOutput(gain, popPan, 0.28, disposables);
+        this.connectOutput(gain, popPan, 0.18, disposables);
 
         this.activeCrackleVoices += 1;
         this.autoDisconnectOnEnd(src, disposables, () => {
@@ -1347,7 +1332,8 @@ export class SoundEngine {
     if (this.musicGain) {
       try {
         this.musicGain.gain.cancelScheduledValues(now);
-        this.musicGain.gain.setValueAtTime(MUSIC_BUS_GAIN, now);
+        this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
+        this.musicGain.gain.linearRampToValueAtTime(MUSIC_BUS_GAIN, now + 0.015);
       } catch {
         this.musicGain.gain.value = MUSIC_BUS_GAIN;
       }
@@ -1363,7 +1349,8 @@ export class SoundEngine {
     if (this.musicWetGain) {
       try {
         this.musicWetGain.gain.cancelScheduledValues(now);
-        this.musicWetGain.gain.setValueAtTime(MUSIC_WET_GAIN, now);
+        this.musicWetGain.gain.setValueAtTime(this.musicWetGain.gain.value, now);
+        this.musicWetGain.gain.linearRampToValueAtTime(MUSIC_WET_GAIN, now + 0.015);
       } catch {
         this.musicWetGain.gain.value = MUSIC_WET_GAIN;
       }
@@ -1562,7 +1549,7 @@ export class SoundEngine {
     try {
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1350, t);
+      lp.frequency.setValueAtTime(1200, t);
       lp.Q.setValueAtTime(0.8, t);
 
       const env = ctx.createGain();
@@ -1573,7 +1560,6 @@ export class SoundEngine {
       env.gain.linearRampToValueAtTime(0.92, Math.max(t + attack, t + dur - release));
       env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
-      lp.frequency.setValueAtTime(1200, t);
       const disposables: AudioNode[] = [lp, env];
       lp.connect(env);
       this.connectMusicOutput(env, 0, 0.42, disposables);
@@ -1746,8 +1732,8 @@ export class SoundEngine {
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.exponentialRampToValueAtTime(gain, t + dur * 0.92);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+      env.gain.linearRampToValueAtTime(gain, t + dur * 0.88);
+      env.gain.linearRampToValueAtTime(0.0001, t + dur + 0.12);
 
       const cymNodes: AudioNode[] = [hp, env];
       src.connect(hp);
@@ -1817,7 +1803,7 @@ export class SoundEngine {
 
       const mGain = ctx.createGain();
       mGain.gain.setValueAtTime(0.0001, t);
-      mGain.gain.linearRampToValueAtTime(gain * 0.35, t + 0.003);
+      mGain.gain.linearRampToValueAtTime(gain * 0.18, t + 0.003);
       mGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
 
       const mNodes: AudioNode[] = [bp, mGain];

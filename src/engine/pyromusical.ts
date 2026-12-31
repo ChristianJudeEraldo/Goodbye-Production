@@ -209,7 +209,7 @@ function buildChoreography(): FireworkCue[] {
   add(60, 0, 0.14, 0.31, 'chrysanthemum', 520, 0.95);
   add(60, 1, 0.26, 0.24, 'claude_starburst', 540, 1.05);
   add(60, 2, 0.38, 0.29, 'willow_crackle', 490, 0.96);
-  add(60, 2, 0.5, 0.18, 'claude_starburst', 560, 1.32);
+  add(60, 2, 0.5, 0.18, 'claude_starburst', 560, 1.12);
   add(60, 2, 0.62, 0.29, 'willow_crackle', 490, 0.96);
   add(60, 3, 0.74, 0.24, 'claude_starburst', 540, 1.05);
   add(60, 4, 0.86, 0.31, 'chrysanthemum', 520, 0.95);
@@ -222,8 +222,8 @@ function buildChoreography(): FireworkCue[] {
     boom: number;
   }> = [
     { digitIndex: 0, beat: 63.2, type: 'digit_2', boom: 1.0 },
-    { digitIndex: 1, beat: 63.4, type: 'digit_0', boom: 1.15 },
-    { digitIndex: 2, beat: 63.6, type: 'digit_2', boom: 1.2 },
+    { digitIndex: 1, beat: 63.4, type: 'digit_0', boom: 1.08 },
+    { digitIndex: 2, beat: 63.6, type: 'digit_2', boom: 1.1 },
     { digitIndex: 3, beat: 63.8, type: 'digit_7', boom: 1.05 },
   ];
   for (const d of finaleDigits) {
@@ -325,6 +325,10 @@ export class PyromusicalController {
       const stepBeat = this.nextStep * 0.5;
       const stepTime = this.startClockSec + stepBeat * BEAT_SEC;
       if (stepTime > horizonSec) break;
+      if (stepTime < nowSec - 0.08) {
+        this.nextStep++;
+        continue;
+      }
 
       this.scheduleMusicStep(this.nextStep, stepBeat, stepTime);
       this.nextStep++;
@@ -338,6 +342,7 @@ export class PyromusicalController {
       const launchTime = targetTime - (cue.flightMs + ROCKET_HANG_MS) / 1000;
       if (launchTime <= horizonSec) {
         this.scheduledCueIds.add(cue.id);
+        if (launchTime < nowSec - 0.25) continue;
         const delayMs = Math.max(0, (launchTime - nowSec) * 1000);
         const timerId = window.setTimeout(() => {
           this.pendingLaunchTimers.delete(timerId);
@@ -393,9 +398,6 @@ export class PyromusicalController {
       if (isWholeBeat && beat >= 8 && beat % 2 === 0) {
         soundEngine.playSynthKick(atTime, 0.28);
       }
-      if (beat === 14) {
-        soundEngine.playCymbalSwell(atTime, BEAT_SEC * 2, 0.12);
-      }
       // Dramatic timpani crescendo roll into Act II (beats 14..16)
       if (beat >= 14 && beat < 16) {
         soundEngine.playSynthTimpani(atTime, 98.0, 0.24 + (beat - 14) * 0.09);
@@ -406,7 +408,7 @@ export class PyromusicalController {
     // Act II: Barge Fan Choreography (Beats 16–31)
     if (beat < 32) {
       if (beat === 16) {
-        soundEngine.playSynthTimpani(atTime, 65.4, 0.46);
+        soundEngine.playSynthTimpani(atTime, 65.4, 0.36);
       }
       if (beatInBar === 0) {
         soundEngine.playSynthPad(atTime, padFreqs, BEAT_SEC * 4.1, 0.145);
@@ -420,9 +422,6 @@ export class PyromusicalController {
       soundEngine.playSynthArp(atTime, arpFreq, BEAT_SEC * 0.58, arpPan, 0.105);
       if (beat === 16 || beat === 30) {
         soundEngine.playSynthBrass(atTime, brassFreqs, BEAT_SEC * 1.4, 0.14);
-      }
-      if (beat === 30) {
-        soundEngine.playCymbalSwell(atTime, BEAT_SEC * 2, 0.13);
       }
       // Timpani crescendo roll into Act III (beats 30..32)
       if (beat >= 30 && beat < 32) {
@@ -447,10 +446,6 @@ export class PyromusicalController {
           beat === 40 || beat === 44 ? 0.14 : 0.12,
         );
       }
-      if (beat === 41.5) {
-        // Manila Bay crowd "OOOH!" after the Triple Claude Starburst Crown!
-        soundEngine.playCrowdOooh(atTime, 2.3, 0.1);
-      }
       if (isWholeBeat) {
         soundEngine.playSynthKick(atTime, isTimpaniAccent ? 0.28 : 0.38);
         if (beatInBar === 1 || beatInBar === 3) {
@@ -462,9 +457,6 @@ export class PyromusicalController {
         soundEngine.playSynthSnare(atTime, 0.17);
       }
       soundEngine.playSynthArp(atTime, arpFreq, BEAT_SEC * 0.55, arpPan, 0.095);
-      if (beat === 45) {
-        soundEngine.playCymbalSwell(atTime, BEAT_SEC * 3, 0.1);
-      }
       // Dramatic timpani roll into Act IV Finale (beats 46..48)
       if (beat >= 46 && beat < 48) {
         soundEngine.playSynthTimpani(atTime, 98.0, 0.2 + (beat - 46) * 0.06);
@@ -476,7 +468,7 @@ export class PyromusicalController {
     if (beat < 60) {
       const isTimpaniDownbeat = beat === 48 || beat === 52 || beat === 56;
       if (isTimpaniDownbeat) {
-        soundEngine.playSynthTimpani(atTime, 65.4, 0.36);
+        soundEngine.playSynthTimpani(atTime, 65.4, 0.3);
       }
       if (beatInBar === 0) {
         soundEngine.playSynthPad(atTime, padFreqs, BEAT_SEC * 4.1, 0.085);
@@ -496,7 +488,7 @@ export class PyromusicalController {
         soundEngine.playSynthSnare(atTime, 0.15 + (beat - 56) * 0.015);
         if (beat >= 58) {
           // Rapid sixteenth-note snare + timpani roll into Grand Finale!
-          soundEngine.playSynthSnare(atTime + BEAT_SEC * 0.25, 0.13 + (beat - 58) * 0.02);
+          soundEngine.playSynthSnare(atTime + BEAT_SEC * 0.25, 0.11 + (beat - 58) * 0.015);
           soundEngine.playSynthTimpani(atTime, 65.4 + (beat - 58) * 14, 0.2 + (beat - 58) * 0.055);
         }
       }
@@ -507,21 +499,14 @@ export class PyromusicalController {
         arpPan,
         beat >= 56 ? 0.08 : 0.095,
       );
-      if (beat === 57.5) {
-        soundEngine.playCymbalSwell(atTime, BEAT_SEC * 2.5, 0.11);
-      }
     } else if (beat === 60) {
       // Triumphant ringing tonic Grand Finale chord!
-      soundEngine.playSynthTimpani(atTime, 65.4, 0.4);
-      soundEngine.playSynthKick(atTime, 0.34);
+      soundEngine.playSynthTimpani(atTime, 65.4, 0.34);
+      soundEngine.playSynthKick(atTime, 0.28);
       soundEngine.playSynthPad(atTime, [130.81, 261.63, 329.63, 392.0, 523.25], BEAT_SEC * 4 + TAIL_SEC, 0.1);
       soundEngine.playSynthStrings(atTime, [130.81, 261.63, 329.63, 392.0, 523.25], BEAT_SEC * 4 + TAIL_SEC, 0.14);
       soundEngine.playSynthBrass(atTime, [261.63, 329.63, 392.0, 523.25, 659.25], BEAT_SEC * 3.8, 0.15);
-      soundEngine.playCymbalSwell(atTime, BEAT_SEC * 2.2, 0.11);
       soundEngine.playSynthArp(atTime, 1046.5, BEAT_SEC * 3.2, 0, 0.1);
-    } else if (beat === 61) {
-      // Triumphant Manila Bay crowd "WOOOW!" + applause after the 7-Shell Sky Wall
-      soundEngine.playCrowdOooh(atTime, 3.2, 0.11);
     }
   }
 
