@@ -186,6 +186,28 @@ const CLAUDE_STARBURST_GRADIENT: readonly RGB[] = [
   [0.851, 0.467, 0.341],
 ];
 
+// Contrasting [ringColor, coreColor] pairs for Saturn double-ring shells
+const RING_PALETTES: readonly (readonly [RGB, RGB])[] = [
+  [[0.16, 0.9, 1.0], [1.0, 0.34, 0.72]],  // electric cyan + hot magenta
+  [[1.0, 0.84, 0.28], [0.66, 0.46, 1.0]], // bright gold + violet
+  [[0.22, 0.94, 0.62], [0.24, 0.72, 1.0]], // emerald + sky blue
+];
+
+// Vibrant colors for splitting crossette comet stars
+const CROSSETTE_COLORS: readonly RGB[] = [
+  [1.0, 0.48, 0.46], // neon coral/rose
+  [0.2, 0.92, 1.0],  // electric cyan
+  [0.92, 0.98, 0.38], // lime-gold
+  [0.88, 0.48, 1.0], // violet-pink
+];
+
+// Champagne white-gold -> royal gold -> antique amber for brocade crown canopies
+const BROCADE_COLORS: readonly RGB[] = [
+  [1.0, 0.96, 0.82],
+  [1.0, 0.82, 0.36],
+  [0.92, 0.58, 0.18],
+];
+
 // Spark kind codes stored in Uint8Array
 const KIND_STANDARD = 0;
 const KIND_WILLOW = 1;
@@ -434,10 +456,13 @@ function pick<T>(arr: readonly T[]): T {
 
 function pickWeightedBurstType(): BurstType {
   const r = Math.random();
-  if (r < 0.35) return 'chrysanthemum';
-  if (r < 0.6) return 'willow_crackle';
-  if (r < 0.85) return 'claude_starburst';
-  return 'palm_glitter';
+  if (r < 0.22) return 'chrysanthemum';
+  if (r < 0.38) return 'willow_crackle';
+  if (r < 0.58) return 'claude_starburst';
+  if (r < 0.7) return 'palm_glitter';
+  if (r < 0.8) return 'double_ring';
+  if (r < 0.9) return 'crossette';
+  return 'brocade_crown';
 }
 
 function uploadRange(attr: THREE.InstancedBufferAttribute, count: number): void {
@@ -1658,6 +1683,15 @@ export class ThreeFireworksEngine {
       case 'palm_glitter':
         this.spawnPalmGlitter(wx, wy, scale);
         break;
+      case 'double_ring':
+        this.spawnDoubleRing(wx, wy, scale);
+        break;
+      case 'crossette':
+        this.spawnCrossette(wx, wy, scale, pan);
+        break;
+      case 'brocade_crown':
+        this.spawnBrocadeCrown(wx, wy, scale);
+        break;
       case 'digit_2':
       case 'digit_0':
       case 'digit_7':
@@ -2010,6 +2044,227 @@ export class ThreeFireworksEngine {
     }
   }
 
+  private spawnDoubleRing(wx: number, wy: number, scale: number): void {
+    const [ringColor, coreColor] = pick(RING_PALETTES);
+    const tiltX = rand(-0.85, 0.85);
+    const tiltZ = rand(-0.55, 0.55);
+    const cosX = Math.cos(tiltX);
+    const sinX = Math.sin(tiltX);
+    const cosZ = Math.cos(tiltZ);
+    const sinZ = Math.sin(tiltZ);
+
+    this.spawnFlash(wx, wy, rand(260, 360) * scale, ringColor, 0.36, 240, 0);
+    this.spawnFlash(wx, wy, rand(150, 220) * scale, coreColor, 0.42, 310, 1);
+    this.spawnSmoke(wx, wy, 2, 24, ringColor, 0.14);
+
+    // Outer tilted Saturn ring
+    const ringCount = this.scaleCount(rand(72, 97));
+    for (let i = 0; i < ringCount; i++) {
+      const ang = (i / ringCount) * Math.PI * 2;
+      const spd = rand(6.4, 7.1) * scale;
+      const lx = Math.cos(ang) * spd;
+      const ly = Math.sin(ang) * spd;
+      // Rotate around X then Z
+      const y1 = ly * cosX;
+      const z1 = ly * sinX;
+      const vx = lx * cosZ - y1 * sinZ;
+      const vy = lx * sinZ + y1 * cosZ;
+      const vz = z1;
+
+      this.spawnSpark(
+        wx,
+        wy,
+        0,
+        vx,
+        vy,
+        vz,
+        rand(1250, 1750),
+        rand(3.0, 4.1),
+        0.958,
+        0.038,
+        ringColor,
+        KIND_STANDARD,
+        0.16,
+        0.34,
+        105,
+        2.75,
+      );
+    }
+
+    // Inner contrasting spherical core
+    const coreCount = this.scaleCount(rand(56, 77));
+    for (let i = 0; i < coreCount; i++) {
+      const cosPhi = rand(-1, 1);
+      const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+      const theta = rand(0, Math.PI * 2);
+      const spd = rand(3.2, 4.2) * scale;
+
+      this.spawnSpark(
+        wx,
+        wy,
+        0,
+        sinPhi * Math.cos(theta) * spd,
+        sinPhi * Math.sin(theta) * spd,
+        cosPhi * spd,
+        rand(950, 1350),
+        rand(2.4, 3.4),
+        0.946,
+        0.045,
+        coreColor,
+        KIND_FLASH,
+        0.22,
+        0.46,
+        85,
+        2.6,
+      );
+    }
+  }
+
+  private spawnCrossette(wx: number, wy: number, scale: number, pan: number): void {
+    const color = pick(CROSSETTE_COLORS);
+    const cometCount = Math.floor(rand(10, 13));
+    const comets: Array<{ vx: number; vy: number; vz: number }> = [];
+
+    this.spawnFlash(wx, wy, rand(220, 310) * scale, color, 0.32, 220, 0);
+    this.spawnSmoke(wx, wy, 2, 24, color, 0.13);
+
+    for (let i = 0; i < cometCount; i++) {
+      const cosPhi = 1 - ((i + 0.5) / cometCount) * 2;
+      const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+      const theta = i * 2.3999632 + rand(-0.18, 0.18);
+      const spd = rand(6.2, 7.6) * scale;
+      const vx = sinPhi * Math.cos(theta) * spd;
+      const vy = sinPhi * Math.sin(theta) * spd;
+      const vz = cosPhi * spd;
+      comets.push({ vx, vy, vz });
+
+      this.spawnSpark(
+        wx,
+        wy,
+        0,
+        vx,
+        vy,
+        vz,
+        325,
+        rand(4.0, 5.0),
+        0.955,
+        0.045,
+        color,
+        KIND_PALM,
+        0.1,
+        0.25,
+        90,
+        2.8,
+      );
+    }
+
+    const splitTimer = window.setTimeout(() => {
+      this.pendingTimers.delete(splitTimer);
+      if (this.destroyed || this.contextLost) return;
+
+      const sFactor = (1 - Math.pow(0.955, 18.6)) / (1 - 0.955);
+      const drop = 5.6;
+
+      for (const c of comets) {
+        const sx = wx + c.vx * sFactor;
+        const sy = wy + c.vy * sFactor - drop;
+        const sz = c.vz * sFactor;
+        const rot = rand(0, Math.PI * 2);
+        const dirs = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+
+        this.spawnFlash(sx, sy, 68 * scale, color, 0.34, 150, 1);
+
+        for (const dAng of dirs) {
+          const ang = rot + dAng;
+          const spd = rand(2.8, 3.4) * scale;
+          this.spawnSpark(
+            sx,
+            sy,
+            sz,
+            Math.cos(ang) * spd,
+            Math.sin(ang) * spd,
+            rand(-0.7, 0.7) * scale,
+            rand(780, 1150),
+            rand(2.6, 3.6),
+            0.948,
+            0.055,
+            color,
+            KIND_FLASH,
+            0.22,
+            0.62,
+            75,
+            2.9,
+          );
+        }
+      }
+
+      soundEngine.playCrackleCluster(6, 0.16, pan);
+      this.ensureLoop();
+    }, 310);
+    this.pendingTimers.add(splitTimer);
+  }
+
+  private spawnBrocadeCrown(wx: number, wy: number, scale: number): void {
+    const canopyCount = this.scaleCount(rand(170, 211));
+    this.spawnFlash(wx, wy, rand(300, 420) * scale, BROCADE_COLORS[1], 0.38, 280, 0);
+    this.spawnFlash(wx, wy, rand(180, 260) * scale, BROCADE_COLORS[0], 0.44, 360, 1);
+    this.spawnSmoke(wx, wy, 3, 30, BROCADE_COLORS[2], 0.15);
+
+    for (let i = 0; i < canopyCount; i++) {
+      const cosPhi = rand(-1, 1);
+      const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+      const theta = rand(0, Math.PI * 2);
+      const spd = rand(4.2, 7.8) * scale;
+      const color = i % 5 === 0 ? BROCADE_COLORS[0] : i % 3 === 0 ? BROCADE_COLORS[2] : BROCADE_COLORS[1];
+
+      this.spawnSpark(
+        wx,
+        wy,
+        0,
+        sinPhi * Math.cos(theta) * spd,
+        sinPhi * Math.sin(theta) * spd + rand(0.2, 0.9),
+        cosPhi * spd,
+        rand(1750, 2450),
+        rand(2.6, 3.9),
+        0.968,
+        0.068,
+        color,
+        KIND_PALM,
+        0.09,
+        0.42,
+        105,
+        rand(2.4, 3.0),
+      );
+    }
+
+    const coreCount = this.scaleCount(rand(30, 41));
+    for (let i = 0; i < coreCount; i++) {
+      const cosPhi = rand(-1, 1);
+      const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+      const theta = rand(0, Math.PI * 2);
+      const spd = rand(1.6, 3.8) * scale;
+
+      this.spawnSpark(
+        wx,
+        wy,
+        0,
+        sinPhi * Math.cos(theta) * spd,
+        sinPhi * Math.sin(theta) * spd,
+        cosPhi * spd,
+        rand(1050, 1650),
+        rand(2.0, 3.0),
+        0.952,
+        0.048,
+        BROCADE_COLORS[0],
+        KIND_FLASH,
+        0.26,
+        0.72,
+        90,
+        2.9,
+      );
+    }
+  }
+
   public launchRocket(
     targetX: number,
     targetY: number,
@@ -2037,6 +2292,9 @@ export class ThreeFireworksEngine {
     let tint: RGB = [1.0, 0.76, 0.22];
     if (burstType === 'claude_starburst') tint = CLAUDE_STARBURST_GRADIENT[2];
     else if (burstType === 'palm_glitter') tint = PALM_COMET_COLORS[1];
+    else if (burstType === 'double_ring') tint = RING_PALETTES[0][0];
+    else if (burstType === 'crossette') tint = pick(CROSSETTE_COLORS);
+    else if (burstType === 'brocade_crown') tint = BROCADE_COLORS[1];
     else if (burstType === 'chrysanthemum') tint = pick(CHRYSANTHEMUM_COLORS);
     else if (burstType === 'digit_2' || burstType === 'digit_0' || burstType === 'digit_7') {
       tint = [1.0, 0.88, 0.45];
@@ -2185,11 +2443,15 @@ export class ThreeFireworksEngine {
       const timerId = window.setTimeout(() => {
         this.barrageTimers.delete(timerId);
         if (this.destroyed || this.contextLost) return;
+        const opts: RocketLaunchOptions | undefined =
+          cue.startXNorm !== undefined
+            ? { ...cue.options, startX: this.width * cue.startXNorm }
+            : cue.options;
         this.launchRocket(
           this.width * cue.xNorm,
           this.height * cue.yNorm,
           cue.burstType,
-          cue.options,
+          opts,
         );
       }, Math.max(80, cue.delayMs));
 

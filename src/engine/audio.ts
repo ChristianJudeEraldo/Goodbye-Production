@@ -734,7 +734,7 @@ export class SoundEngine {
     const effPower = power * salvoScale;
 
     const isGroundMega = !burstType && power >= 1.2 && recentCount === 0;
-    const isDeep = isGroundMega || burstType === 'willow_crackle';
+    const isDeep = isGroundMega || burstType === 'willow_crackle' || burstType === 'brocade_crown';
     const whiteBuf = this.getNoiseBuffer(ctx);
     const rumbleBuf = this.getRumbleBuffer(ctx);
 
@@ -872,19 +872,22 @@ export class SoundEngine {
         this.autoDisconnectOnEnd(shimSrc, shimNodes);
         shimSrc.start(start + 0.02, randomRange(0, NOISE_DURATION_SEC - 0.25), 0.2);
         shimSrc.stop(start + 0.22);
-      } else if (burstType === 'palm_glitter') {
-        // Crisp sparkling silver-gold high-shimmer hiss tail for Palm Glitter
+      } else if (burstType === 'palm_glitter' || burstType === 'brocade_crown') {
+        // Crisp sparkling silver-gold / champagne high-shimmer hiss tail
         const shimSrc = ctx.createBufferSource();
         shimSrc.buffer = whiteBuf;
 
         const hp = ctx.createBiquadFilter();
         hp.type = 'highpass';
-        hp.frequency.setValueAtTime(5200, start + 0.015);
+        hp.frequency.setValueAtTime(burstType === 'brocade_crown' ? 4800 : 5200, start + 0.015);
         hp.Q.setValueAtTime(1.1, start + 0.015);
 
         const shimGain = ctx.createGain();
         shimGain.gain.setValueAtTime(0.0001, start + 0.015);
-        shimGain.gain.linearRampToValueAtTime(0.1 * effPower, start + 0.045);
+        shimGain.gain.linearRampToValueAtTime(
+          (burstType === 'brocade_crown' ? 0.085 : 0.1) * effPower,
+          start + 0.045,
+        );
         shimGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.56);
 
         const shimNodes: AudioNode[] = [hp, shimGain];
@@ -894,6 +897,24 @@ export class SoundEngine {
         this.autoDisconnectOnEnd(shimSrc, shimNodes);
         shimSrc.start(start + 0.015, randomRange(0, NOISE_DURATION_SEC - 0.65), 0.58);
         shimSrc.stop(start + 0.6);
+      } else if (burstType === 'double_ring') {
+        // Subtle crystalline sine pair shimmer for Saturn double rings
+        const ringBus = ctx.createGain();
+        ringBus.gain.setValueAtTime(0.0001, start + 0.01);
+        ringBus.gain.linearRampToValueAtTime(0.022 * salvoScale, start + 0.045);
+        ringBus.gain.exponentialRampToValueAtTime(0.0001, start + 0.32);
+        const ringNodes: AudioNode[] = [ringBus];
+        this.connectOutput(ringBus, pan, 0.42, ringNodes);
+
+        [784.0, 1174.66].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start + 0.01);
+          osc.connect(ringBus);
+          this.autoDisconnectOnEnd(osc, idx === 0 ? ringNodes : []);
+          osc.start(start + 0.01);
+          osc.stop(start + 0.35);
+        });
       } else if (
         burstType === 'claude_starburst' ||
         burstType === 'digit_2' ||

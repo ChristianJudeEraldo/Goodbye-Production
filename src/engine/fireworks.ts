@@ -50,6 +50,25 @@ const CLAUDE_STARBURST_GRADIENT: readonly RGB[] = [
   [217, 119, 87],
 ];
 
+const RING_PALETTES: readonly (readonly [RGB, RGB])[] = [
+  [[41, 230, 255], [255, 87, 184]],  // electric cyan + hot magenta
+  [[255, 214, 71], [168, 117, 255]], // bright gold + violet
+  [[56, 240, 158], [61, 184, 255]],  // emerald + sky blue
+];
+
+const CROSSETTE_COLORS: readonly RGB[] = [
+  [255, 122, 117], // neon coral/rose
+  [51, 235, 255],  // electric cyan
+  [235, 250, 97],  // lime-gold
+  [224, 122, 255], // violet-pink
+];
+
+const BROCADE_COLORS: readonly RGB[] = [
+  [255, 245, 209], // champagne white-gold
+  [255, 209, 92],  // royal gold
+  [235, 148, 46],  // antique amber
+];
+
 type ParticleKind = 'standard' | 'willow' | 'claude' | 'palm' | 'ember' | 'flash' | 'tail' | 'stardust';
 
 interface Particle {
@@ -152,10 +171,13 @@ function pick<T>(arr: readonly T[]): T {
 
 function pickWeightedBurstType(): BurstType {
   const r = Math.random();
-  if (r < 0.35) return 'chrysanthemum';
-  if (r < 0.6) return 'willow_crackle';
-  if (r < 0.85) return 'claude_starburst';
-  return 'palm_glitter';
+  if (r < 0.22) return 'chrysanthemum';
+  if (r < 0.38) return 'willow_crackle';
+  if (r < 0.58) return 'claude_starburst';
+  if (r < 0.7) return 'palm_glitter';
+  if (r < 0.8) return 'double_ring';
+  if (r < 0.9) return 'crossette';
+  return 'brocade_crown';
 }
 
 function lerpRgb(a: RGB, b: RGB, t: number): string {
@@ -840,6 +862,15 @@ export class FireworksEngine {
       case 'palm_glitter':
         this.spawnPalmGlitter(x, y, scaleFactor);
         break;
+      case 'double_ring':
+        this.spawnDoubleRing(x, y, scaleFactor);
+        break;
+      case 'crossette':
+        this.spawnCrossette(x, y, scaleFactor, pan);
+        break;
+      case 'brocade_crown':
+        this.spawnBrocadeCrown(x, y, scaleFactor);
+        break;
       case 'digit_2':
       case 'digit_0':
       case 'digit_7':
@@ -1192,6 +1223,243 @@ export class FireworksEngine {
     }
   }
 
+  private spawnDoubleRing(x: number, y: number, scale: number): void {
+    const [ringColor, coreColor] = pick(RING_PALETTES);
+    const tiltX = rand(-0.85, 0.85);
+    const tiltZ = rand(-0.55, 0.55);
+    const cosX = Math.cos(tiltX);
+    const cosZ = Math.cos(tiltZ);
+    const sinZ = Math.sin(tiltZ);
+
+    this.spawnSkyFlash(x, y, rand(220, 310) * scale, ringColor, 0.28, 240);
+    this.spawnSmoke(x, y, 2, 22, 0.13);
+
+    const ringCount = 34;
+    for (let i = 0; i < ringCount; i++) {
+      const ang = (i / ringCount) * Math.PI * 2;
+      const spd = rand(6.2, 6.9) * scale;
+      const lx = Math.cos(ang) * spd;
+      const ly = Math.sin(ang) * spd * cosX;
+      const vx = lx * cosZ - ly * sinZ;
+      const vy = lx * sinZ + ly * cosZ;
+
+      this.pushParticle({
+        x,
+        y,
+        vx,
+        vy,
+        trailX: [x],
+        trailY: [y],
+        maxTrail: 5,
+        ageMs: 0,
+        lifeMs: rand(1200, 1650),
+        size: rand(2.3, 3.2),
+        depthScale: 1.05,
+        drag: 0.958,
+        gravity: 0.038,
+        color: ringColor,
+        core: WHITE_HOT,
+        twinklePhase: rand(0, Math.PI * 2),
+        twinkleAmp: 0.32,
+        kind: 'standard',
+        hasCrackled: true,
+        holdMs: 0,
+        targetGravity: 0.038,
+        whiteHotMs: 95,
+      });
+    }
+
+    const coreCount = 24;
+    for (let i = 0; i < coreCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = rand(2.8, 4.0) * scale;
+      this.pushParticle({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        trailX: [x],
+        trailY: [y],
+        maxTrail: 3,
+        ageMs: 0,
+        lifeMs: rand(900, 1300),
+        size: rand(1.9, 2.7),
+        depthScale: 0.95,
+        drag: 0.946,
+        gravity: 0.045,
+        color: coreColor,
+        core: WHITE_HOT,
+        twinklePhase: rand(0, Math.PI * 2),
+        twinkleAmp: 0.45,
+        kind: 'flash',
+        hasCrackled: true,
+        holdMs: 0,
+        targetGravity: 0.045,
+        whiteHotMs: 80,
+      });
+    }
+  }
+
+  private spawnCrossette(x: number, y: number, scale: number, pan: number): void {
+    const color = pick(CROSSETTE_COLORS);
+    const cometCount = 10;
+    const comets: Array<{ vx: number; vy: number }> = [];
+
+    this.spawnSkyFlash(x, y, rand(200, 280) * scale, color, 0.26, 220);
+    this.spawnSmoke(x, y, 2, 22, 0.12);
+
+    for (let i = 0; i < cometCount; i++) {
+      const ang = (i / cometCount) * Math.PI * 2 + rand(-0.18, 0.18);
+      const spd = rand(5.8, 7.2) * scale;
+      const vx = Math.cos(ang) * spd;
+      const vy = Math.sin(ang) * spd;
+      comets.push({ vx, vy });
+
+      this.pushParticle({
+        x,
+        y,
+        vx,
+        vy,
+        trailX: [x],
+        trailY: [y],
+        maxTrail: 5,
+        ageMs: 0,
+        lifeMs: 325,
+        size: rand(2.8, 3.6),
+        depthScale: 1.08,
+        drag: 0.955,
+        gravity: 0.045,
+        color,
+        core: WHITE_HOT,
+        twinklePhase: rand(0, Math.PI * 2),
+        twinkleAmp: 0.25,
+        kind: 'palm',
+        hasCrackled: true,
+        holdMs: 0,
+        targetGravity: 0.045,
+        whiteHotMs: 85,
+      });
+    }
+
+    const splitTimer = window.setTimeout(() => {
+      this.pendingTimers.delete(splitTimer);
+      if (this.destroyed) return;
+
+      const sFactor = (1 - Math.pow(0.955, 18.6)) / (1 - 0.955);
+      const drop = 5.6;
+
+      for (const c of comets) {
+        const sx = x + c.vx * sFactor;
+        const sy = y + c.vy * sFactor + drop;
+        const rot = rand(0, Math.PI * 2);
+        const dirs = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+
+        this.spawnSkyFlash(sx, sy, 52 * scale, color, 0.28, 150);
+
+        for (const dAng of dirs) {
+          const ang = rot + dAng;
+          const spd = rand(2.6, 3.3) * scale;
+          this.pushParticle({
+            x: sx,
+            y: sy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            trailX: [sx],
+            trailY: [sy],
+            maxTrail: 4,
+            ageMs: 0,
+            lifeMs: rand(750, 1100),
+            size: rand(2.0, 2.8),
+            depthScale: 1.0,
+            drag: 0.948,
+            gravity: 0.055,
+            color,
+            core: WHITE_HOT,
+            twinklePhase: rand(0, Math.PI * 2),
+            twinkleAmp: 0.6,
+            kind: 'flash',
+            hasCrackled: true,
+            holdMs: 0,
+            targetGravity: 0.055,
+            whiteHotMs: 75,
+          });
+        }
+      }
+
+      soundEngine.playCrackleCluster(6, 0.16, pan);
+      this.ensureLoop();
+    }, 310);
+    this.pendingTimers.add(splitTimer);
+  }
+
+  private spawnBrocadeCrown(x: number, y: number, scale: number): void {
+    this.spawnSkyFlash(x, y, rand(250, 350) * scale, BROCADE_COLORS[1], 0.3, 260);
+    this.spawnSmoke(x, y, 2, 26, 0.14);
+
+    const canopyCount = 46;
+    for (let i = 0; i < canopyCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = rand(3.8, 7.2) * scale;
+      const color = i % 5 === 0 ? BROCADE_COLORS[0] : i % 3 === 0 ? BROCADE_COLORS[2] : BROCADE_COLORS[1];
+
+      this.pushParticle({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - rand(0.2, 0.8),
+        trailX: [x],
+        trailY: [y],
+        maxTrail: 7,
+        ageMs: 0,
+        lifeMs: rand(1650, 2300),
+        size: rand(2.2, 3.2),
+        depthScale: 1.08,
+        drag: 0.968,
+        gravity: 0.068,
+        color,
+        core: BROCADE_COLORS[0],
+        twinklePhase: rand(0, Math.PI * 2),
+        twinkleAmp: 0.42,
+        kind: 'palm',
+        hasCrackled: true,
+        holdMs: 0,
+        targetGravity: 0.068,
+        whiteHotMs: 100,
+      });
+    }
+
+    const coreCount = 16;
+    for (let i = 0; i < coreCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = rand(1.4, 3.4) * scale;
+
+      this.pushParticle({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        trailX: [x],
+        trailY: [y],
+        maxTrail: 3,
+        ageMs: 0,
+        lifeMs: rand(950, 1500),
+        size: rand(1.6, 2.4),
+        depthScale: 0.95,
+        drag: 0.952,
+        gravity: 0.048,
+        color: BROCADE_COLORS[0],
+        core: WHITE_HOT,
+        twinklePhase: rand(0, Math.PI * 2),
+        twinkleAmp: 0.72,
+        kind: 'flash',
+        hasCrackled: true,
+        holdMs: 0,
+        targetGravity: 0.048,
+        whiteHotMs: 85,
+      });
+    }
+  }
+
   public launchRocket(
     targetX: number,
     targetY: number,
@@ -1219,6 +1487,9 @@ export class FireworksEngine {
     let tint: RGB = [251, 191, 36];
     if (burstType === 'claude_starburst') tint = [232, 146, 108];
     else if (burstType === 'palm_glitter') tint = PALM_COMET_COLORS[1];
+    else if (burstType === 'double_ring') tint = RING_PALETTES[0][0];
+    else if (burstType === 'crossette') tint = pick(CROSSETTE_COLORS);
+    else if (burstType === 'brocade_crown') tint = BROCADE_COLORS[1];
     else if (burstType === 'chrysanthemum') tint = pick(CHRYSANTHEMUM_COLORS);
     else if (burstType === 'digit_2' || burstType === 'digit_0' || burstType === 'digit_7') {
       tint = [253, 224, 71];
@@ -1371,11 +1642,15 @@ export class FireworksEngine {
       const timerId = window.setTimeout(() => {
         this.barrageTimers.delete(timerId);
         if (this.destroyed) return;
+        const opts: RocketLaunchOptions | undefined =
+          cue.startXNorm !== undefined
+            ? { ...cue.options, startX: this.width * cue.startXNorm }
+            : cue.options;
         this.launchRocket(
           this.width * cue.xNorm,
           this.height * cue.yNorm,
           cue.burstType,
-          cue.options,
+          opts,
         );
       }, Math.max(80, cue.delayMs));
 
